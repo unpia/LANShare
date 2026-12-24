@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LANShare — отправка на компьютер</title>
+<style>
+  :root { --bg: #080808; --fg: #BFC3C7; --line: #23252a; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--fg); }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+    padding: 28px 18px 40px;
+    -webkit-text-size-adjust: 100%;
+  }
+  .wrap { max-width: 460px; margin: 0 auto; }
+  h1 { font-size: 18px; font-weight: 600; margin: 0 0 4px; letter-spacing: .3px; }
+  .hint { font-size: 13px; opacity: .7; margin: 0 0 24px; line-height: 1.45; }
+  label { display: block; font-size: 12px; opacity: .8; margin: 0 0 8px; }
+  input[type=text] {
+    width: 100%; background: #0f1012; color: var(--fg);
+    border: 1px solid var(--line); border-radius: 8px;
+    padding: 14px; font-size: 26px; text-align: center;
+    letter-spacing: 10px; font-variant-numeric: tabular-nums;
+  }
+  input[type=text]:focus { outline: none; border-color: var(--fg); }
+  input[type=file] {
+    width: 100%; color: var(--fg); font-size: 14px;
+    border: 1px dashed var(--line); border-radius: 8px; padding: 14px;
+    background: #0f1012;
+  }
+  button {
+    width: 100%; margin-top: 20px; padding: 15px;
+    background: transparent; color: var(--fg);
+    border: 1px solid var(--fg); border-radius: 8px;
+    font-size: 15px; font-weight: 600;
+  }
+  button:disabled { opacity: .4; }
+  .bar { height: 6px; background: #17181b; border-radius: 3px; overflow: hidden; margin-top: 22px; }
+  .bar > i { display: block; height: 100%; width: 0; background: var(--fg); transition: width .15s linear; }
+  .status { font-size: 13px; margin-top: 12px; min-height: 18px; line-height: 1.4; }
+  .code-note { font-size: 12px; opacity: .6; margin-top: 10px; }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>LANShare — отправка на компьютер</h1>
+    <p class="hint">Введите 6-значный код с экрана компьютера, выберите файл и нажмите «Отправить».</p>
+
+    <label for="code">Код с компьютера</label>
+    <input id="code" type="text" inputmode="numeric" autocomplete="off"
+           maxlength="6" placeholder="000000">
+
+    <div style="margin-top:18px">
+      <label for="files">Файлы (один или несколько)</label>
+      <input id="files" type="file" multiple>
+    </div>
+
+    <button id="send">Отправить</button>
+
+    <div class="bar"><i id="bar"></i></div>
+    <div class="status" id="status">Ожидание файла.</div>
+    <div class="code-note">Файл передаётся на компьютер напрямую через сервер LANShare.</div>
+  </div>
+
+<script>
+(function () {
+  "use strict";
+  var codeInput = document.getElementById("code");
+  var fileInput = document.getElementById("files");
+  var sendBtn   = document.getElementById("send");
+  var bar       = document.getElementById("bar");
+  var statusEl  = document.getElementById("status");
+
+  // Разрешаем только цифры в поле кода.
+  codeInput.addEventListener("input", function () {
+    this.value = this.value.replace(/\D/g, "").slice(0, 6);
+  });
+
+  function setStatus(text) { statusEl.textContent = text; }
+  function setProgress(ratio) { bar.style.width = Math.round(ratio * 100) + "%"; }
+
+  sendBtn.addEventListener("click", function () {
+    var code = codeInput.value.trim();
+    if (!/^\d{6}$/.test(code)) {
+      setStatus("Введите 6-значный код с компьютера.");
+      return;
+    }
+    if (!fileInput.files || !fileInput.files.length) {
+      setStatus("Выберите файл.");
+      return;
+    }
+
+    var form = new FormData();
+    for (var i = 0; i < fileInput.files.length; i++) {
+      form.append("files", fileInput.files[i]);
+    }
+
+    sendBtn.disabled = true;
+    setProgress(0);
+    setStatus("Отправка…");
+
+    var xhr = new XMLHttpRequest();
+    xhr.open("POST", "/api/upload/" + encodeURIComponent(code));
+
+    xhr.upload.onprogress = function (event) {
+      if (event.lengthComputable && event.total > 0) {
+        var ratio = event.loaded / event.total;
+        setProgress(ratio);
+        setStatus("Отправка… " + Math.round(ratio * 100) + "%");
+      }
+    };
+
+    xhr.onload = function () {
+      setProgress(1);
+      if (xhr.status === 200) {
+        setStatus("Готово! Заберите файл на компьютере.");
+        sendBtn.disabled = false;
+      } else if (xhr.status === 404) {
+        setStatus("Код не найден или истёк. Получите на компьютере новый код.");
+        sendBtn.disabled = false;
+      } else if (xhr.status === 410) {
+        setStatus("Сессия истекла. Получите на компьютере новый код.");
+        sendBtn.disabled = false;
+      } else if (xhr.status === 413) {
+        setStatus("Файл слишком большой для этого сервера.");
+        sendBtn.disabled = false;
+      } else if (xhr.status === 429) {
+        setStatus("Слишком много неверных попыток. Подождите немного.");
+        sendBtn.disabled = false;
+      } else {
+        setStatus("Ошибка отправки (код " + xhr.status + ").");
+        sendBtn.disabled = false;
+      }
+    };
+
+    xhr.onerror = function () {
+      setStatus("Нет связи с сервером. Проверьте подключение.");
+      sendBtn.disabled = false;
+    };
+
+    xhr.send(form);
+  });
+})();
+</script>
+</body>
+</html>

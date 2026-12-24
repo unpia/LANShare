@@ -8,6 +8,7 @@
         "nickname":    "PC-NAME",
         "save_dir":    "C:\\Users\\user\\Downloads",
         "auto_accept": false,
+        "relay_url":   "https://lanshare-production.up.railway.app",
         "device_id":   "<hex>",
         "history":     [ {...}, {...} ]
     }
@@ -29,6 +30,11 @@ CONFIG_FILE_NAME = "config.json"
 
 # Максимальное количество записей в истории передач.
 MAX_HISTORY_ITEMS = 300
+
+# Адрес сервера-ретранслятора для режима «С телефона (Код)».
+# Значение по умолчанию можно изменить в настройках или config.json
+# без правки кода (например, при переезде на внутренний сервер колледжа).
+DEFAULT_RELAY_URL = "https://lanshare-production.up.railway.app"
 
 
 def default_download_dir() -> str:
@@ -68,6 +74,7 @@ def _defaults() -> dict:
         "nickname": default_nickname(),
         "save_dir": default_download_dir(),
         "auto_accept": False,
+        "relay_url": DEFAULT_RELAY_URL,
         "device_id": uuid.uuid4().hex,
         "history": [],
     }
@@ -106,6 +113,8 @@ class Config:
             if not isinstance(data.get("save_dir"), str) or not data["save_dir"]:
                 data["save_dir"] = default_download_dir()
             data["auto_accept"] = bool(data.get("auto_accept", False))
+            if not isinstance(data.get("relay_url"), str) or not data["relay_url"].strip():
+                data["relay_url"] = DEFAULT_RELAY_URL
             if not isinstance(data.get("history"), list):
                 data["history"] = []
 
@@ -164,6 +173,15 @@ class Config:
     @auto_accept.setter
     def auto_accept(self, value: bool) -> None:
         self.set("auto_accept", bool(value))
+
+    @property
+    def relay_url(self) -> str:
+        return self.get("relay_url", DEFAULT_RELAY_URL)
+
+    @relay_url.setter
+    def relay_url(self, value: str) -> None:
+        value = (value or "").strip().rstrip("/") or DEFAULT_RELAY_URL
+        self.set("relay_url", value)
 
     @property
     def device_id(self) -> str:

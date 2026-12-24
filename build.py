@@ -53,6 +53,10 @@ def build() -> int:
         "--add-data", customtkinter_data_arg(),
         "--hidden-import", "PIL._tkinter_finder",
         "--hidden-import", "darkdetect",
+        # Сервер-ретранслятор (папка relay/) в клиентский .exe не входит.
+        "--exclude-module", "fastapi",
+        "--exclude-module", "uvicorn",
+        "--exclude-module", "relay",
         str(ENTRY_POINT),
     ]
 
